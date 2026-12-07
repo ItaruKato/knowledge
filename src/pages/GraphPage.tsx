@@ -72,7 +72,7 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** 3D の球の大きさの係数と、球の半径（3d-force-graph と同じ計算：∛val × nodeRelSize） */
-const REL_3D = 3;
+const REL_3D = 4.5;
 const sphereRadius3d = (val: number) => Math.cbrt(Math.max(0, val)) * REL_3D;
 
 const endId = (v: unknown) => (typeof v === 'string' ? v : (v as { id: string }).id);
@@ -122,7 +122,8 @@ export default function GraphPage({ data, q }: { data: KbData; q: string }) {
     };
     /** 遠くても名前を出す丸（会社、押した丸とつながる丸、検索で当たった丸） */
     const forced = (node: GNode) => {
-      if (node.kind === 'company') return true;
+      // 資本関係の相手（まだ読んでいない会社・ファンド）は数が多く、いつも出すと文字で埋まるので、近づいたときだけ（v0.19.1）
+      if (node.kind === 'company' && !node.external) return true;
       const { focus: f, hits: h } = look.current;
       return f ? f.has(node.id) : h ? h.has(node.id) : false;
     };
@@ -149,6 +150,8 @@ export default function GraphPage({ data, q }: { data: KbData; q: string }) {
       choose(node.id);
       const gr = graphRef.current as unknown as Record<string, (...a: unknown[]) => unknown>;
       if (mode === '3d') {
+        // 丸を押したら回すのを止める
+        (gr.controls() as { autoRotate: boolean }).autoRotate = false;
         const d = 120;
         const r = 1 + d / Math.max(1, Math.hypot(node.x ?? 0, node.y ?? 0, node.z ?? 0));
         gr.cameraPosition({ x: (node.x ?? 0) * r, y: (node.y ?? 0) * r, z: (node.z ?? 0) * r }, node, 900);
@@ -215,7 +218,7 @@ export default function GraphPage({ data, q }: { data: KbData; q: string }) {
       fg.backgroundColor(pal.bg)
         .nodeLabel(tooltip)
         .nodeVal((x) => (x as GNode).val)
-        .nodeRelSize(4)
+        .nodeRelSize(5)
         .nodeColor((x) => nodeColor(x as GNode))
         .nodeCanvasObjectMode(() => 'after')
         .nodeCanvasObject((x, ctx, scale) => {
@@ -228,8 +231,8 @@ export default function GraphPage({ data, q }: { data: KbData; q: string }) {
           ctx.textAlign = 'center';
           ctx.textBaseline = 'top';
           ctx.fillStyle = lit(node.id) ? pal.text : fade(pal.text, pal.bg, 0.85);
-          // 名前は自分の丸に重ならないよう、丸の半径（√大きさ × 4）の下に置く
-          const r = Math.sqrt(Math.max(0, node.val)) * 4;
+          // 名前は自分の丸に重ならないよう、丸の半径（√大きさ × 5）の下に置く
+          const r = Math.sqrt(Math.max(0, node.val)) * 5;
           ctx.globalAlpha = alpha;
           ctx.fillText(node.label.length > 18 ? node.label.slice(0, 17) + '…' : node.label, node.x, node.y + r + 3 / scale);
           ctx.globalAlpha = 1;
@@ -243,9 +246,22 @@ export default function GraphPage({ data, q }: { data: KbData; q: string }) {
         .onBackgroundClick(() => choose(null));
       gr = fg as unknown as AnyGraph;
     }
-    // 丸どうしの間隔を少し広げ、落ち着いたら全体を画面に収める
+    // 丸どうしは押し合うが、遠くまでは届かせない（つながっていない小さなかたまりが遠くへ散って、全体が点と文字だけに見えるのを防ぐ。v0.19.1）
     const fx = gr as unknown as Record<string, (...a: unknown[]) => unknown>;
-    (fx.d3Force('charge') as { strength: (v: number) => void } | undefined)?.strength(mode === '3d' ? -110 : -140);
+    const charge = fx.d3Force('charge') as { strength: (v: number) => unknown; distanceMax: (v: number) => unknown } | undefined;
+    charge?.strength(mode === '3d' ? -90 : -120);
+    charge?.distanceMax(mode === '3d' ? 140 : 160);
+    // 3D は最初ゆっくり回して立体だと分かるようにする。図に触ったら止める
+    if (mode === '3d') {
+      const controls = fx.controls() as { autoRotate: boolean; autoRotateSpeed: number; addEventListener: (t: string, f: () => void) => void } | undefined;
+      if (controls) {
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 1.2;
+        controls.addEventListener('start', () => {
+          controls.autoRotate = false;
+        });
+      }
+    }
     fx.cooldownTicks(160);
     fx.onEngineStop(() => {
       if (!needFit.current) return;
@@ -368,7 +384,7 @@ export default function GraphPage({ data, q }: { data: KbData; q: string }) {
                 会社と会社を直接結ぶ赤い線は<b>資本関係</b>（出資・買収・子会社化・資本業務提携など。2D の矢印は、出資・買収する側 → される側）だけです。ビジネスが似ている会社は、オレンジの<b>ビジネス</b>の丸を間にはさんでつながります。丸を押すと、つながる丸だけが光り、ここに要点が出ます。
               </p>
               {noBusiness && <p className="note">ビジネスと資本関係は、会社の AI のまとめを作り直すと出てきます（自動で1社ずつ進めています）。</p>}
-              <p className="note">{mode === '3d' ? 'ドラッグで回す・ホイール（2本指）で近づく。' : 'ドラッグで動かす・ホイール（2本指）で拡大。'}会社の名前はいつも出ます。ビジネス・テーマ・業界の名前は近づいたときだけ出ます（丸にマウスを乗せても出ます）。何もない所を押すと光りが消え、右上の「全体を表示」で拡大・回転も元に戻ります。</p>
+              <p className="note">{mode === '3d' ? '最初はゆっくり回ります（図に触ると止まります）。ドラッグで回す・ホイール（2本指）で近づく。' : 'ドラッグで動かす・ホイール（2本指）で拡大。'}読んだ会社の名前はいつも出ます。資本関係の相手・ビジネス・テーマ・業界の名前は近づいたときだけ出ます（丸にマウスを乗せても出ます）。何もない所を押すと光りが消え、右上の「全体を表示」で拡大・回転も元に戻ります。</p>
               <b className="lbl">丸の色</b>
               <ul className="legend">
                 <li>
