@@ -241,3 +241,50 @@ describe('Claude の窓口（MCP）', () => {
     expect(baseOf('other-abc-an.a.run.app')).toBeNull();
   });
 });
+
+import { hasChange, remapThemes, themeBasis, tidyGroups } from '../src/themes';
+
+describe('テーマのまとめ直し', () => {
+  const cur = [
+    { name: 'エンジェル主導のシード調達', service: '資金調達・M&A支援', description: 'a' },
+    { name: 'ディープテックのシード調達', service: '資金調達・M&A支援', description: 'b' },
+    { name: '銀行融資による大型成長資金', service: '資金調達・M&A支援', description: 'c' },
+  ];
+  it('知らない名前は捨て、2つに入ったテーマは先だけ、入らなかったテーマはそのまま残す', () => {
+    const g = tidyGroups(
+      [
+        { name: 'シード期の資金調達', service: '資金調達・M&A支援', description: 'シード', from: ['エンジェル主導のシード調達', 'ディープテックのシード調達', '存在しない'] },
+        { name: '別のまとめ', service: '資金調達・M&A支援', description: 'x', from: ['ディープテックのシード調達'] },
+      ],
+      cur,
+    );
+    expect(g).toEqual([
+      { name: 'シード期の資金調達', service: '資金調達・M&A支援', description: 'シード', from: ['エンジェル主導のシード調達', 'ディープテックのシード調達'] },
+      { name: '銀行融資による大型成長資金', service: '資金調達・M&A支援', description: 'c', from: ['銀行融資による大型成長資金'] },
+    ]);
+    expect(hasChange(g)).toBe(true);
+    expect(hasChange([{ name: 'A', service: 's', description: '', from: ['A'] }])).toBe(false);
+  });
+  it('同じ新しい名前は1つにまとめ、表記ゆれは寄せる', () => {
+    const g = tidyGroups(
+      [
+        { name: 'シード期の資金調達', service: '資金調達・M&A支援', description: 'd', from: ['エンジェル主導の シード調達'] },
+        { name: 'シード期の 資金調達', service: '資金調達・M&A支援', description: 'e', from: ['ディープテックのシード調達'] },
+      ],
+      cur,
+    );
+    expect(g[0].from).toEqual(['エンジェル主導のシード調達', 'ディープテックのシード調達']);
+    expect(g).toHaveLength(2);
+  });
+  it('記事のテーマ名を置き換え、重なったら1つに', () => {
+    const m = new Map([
+      ['A', 'X'],
+      ['B', 'X'],
+    ]);
+    expect(remapThemes(['A', 'B', 'C'], m)).toEqual(['X', 'C']);
+  });
+  it('指紋は並び順によらない', () => {
+    expect(themeBasis([{ name: 'a', count: 1 }, { name: 'b', count: 2 }])).toBe(themeBasis([{ name: 'b', count: 2 }, { name: 'a', count: 1 }]));
+    expect(themeBasis([{ name: 'a', count: 1 }])).not.toBe(themeBasis([{ name: 'a', count: 2 }]));
+  });
+});

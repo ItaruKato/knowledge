@@ -31,7 +31,7 @@
 | 朝の通知 | Watcher の通知はそのまま。KB のデイリーはメール＋アプリ |
 | メール | 宛先は本人だけ。Google Workspace で DNS を触れる → 送り方はレポートを作るときに決める（候補：送信サービス＋送信用のサブドメイン） |
 | 画面 | パソコンとスマホ半々（どちらでも使いやすく） |
-| テーマのまとめ直し | 記事が増えて似たテーマがたまったら、AI がまとめ直す仕組みを足す（未着手） |
+| テーマのまとめ直し | サービスごとに5〜8個を目安（記事が少ないうちはもっと少なくてよい）。ネタ帳のボタン＋毎週日曜の自動で AI が案を作り、本人が案を見て「反映する」を押したときだけ反映。これから整理する記事も、なるべく今あるテーマに入れ、新しいテーマは広めの名前にする（2026-12-07 本人の決定） |
 | HP・Web 検索 | 費用対効果のため、本人が指示したときだけ（会社ページの「HP から肉付け」ボタン。依頼に manual: true）。自動では依頼しない（2026-11-12 本人の決定） |
 | 知識のつながり | 会社と会社を直接結ぶのは資本関係だけ。ビジネスが似ている会社は 会社─ビジネス─会社 で結ぶ（2026-11-12 本人の決定）。テーマ・業界の丸も出せる。⑤で意味の近さも足す。3D と 2D を切り替え。押した丸：周りを光らせる・横に要点・会社ページ/ネタ帳へ・中心に広げる（2026-11-12 本人の決定） |
 | 知識に入れない記事 | セミナー・勉強会・学習コンテンツ、展示会・イベントの告知、調査レポート・アンケート、キャンペーン・プレゼント、受賞・認定・人事は取り込まない。新規事業・資金調達・M&A・提携・上場などは会社を中心に知識のつながりを作る（2026-11-12 本人の決定） |
@@ -70,6 +70,8 @@
     - Streamable HTTP（状態なし・JSON で返す）。initialize・ping・tools/list・tools/call。道具：search_articles・get_article・find_companies・get_company・list_themes・get_theme・list_cases・get_report・ask（すべて読むだけ。ask は窓口の中で Opus）
     - OAuth 2.1：/.well-known/oauth-protected-resource・/.well-known/oauth-authorization-server、/register（DCR。受け取り先は https://claude.ai/api/mcp/auth_callback と localhost・127.0.0.1 の /callback だけ）、/authorize → 画面の /mcp-login（本人が Google でログインして「許可する」→ kbJobs の mcp_approve。ルールで本人しか書けない）→ /oauth/continue でコード → /token（PKCE S256、合鍵1時間、更新の鍵30日・使うたびに作り直し、使い回されたら系統ごと消す）
     - 鍵・コードはハッシュだけを kbMcpTokens・kbMcpCodes に（画面から読めないルール）。期限切れは kbIngest のついでに消す。回数の上限は1分120回。記録は道具の名前と回数だけ（kbMeta/mcp）。「全部の接続を切る」は kbJobs の mcp_revoke
+  - テーマのまとめ直し（v0.18、functions/src/themes.ts・src/components/ThemeMergeBox.tsx）：ネタ帳の「まとめ直し案を作る」（kbJobs の theme_propose）と `kbThemeReview`（毎週日曜 20:30。前の案からテーマが変わっていなければ何もしない）が、件数のあるテーマと各テーマの記事の見出し3件を Opus に渡し、新しいテーマと、そこにまとめる今のテーマ（from）の案を kbMeta/themeMerge に置く。今のテーマはどれか1つに必ず入る（入らなかったものはそのまま残す）。本人が「反映する」（theme_apply）を押すと、取り込みと同じ印（lock_ingest）を取ってから kbArticles の themes・kb.themes を置き換え、kbThemes を数え直して作り直す（なくなったテーマ・件数0のテーマは消す）。案のあとにテーマが増減していたら反映しない（指紋 basis で確かめる）。「見送る」は theme_dismiss
+    - 記事の整理の指示（analyze.ts の SYSTEM）も、なるべく今あるテーマに入れ、新しいテーマは広めの名前にするよう変えた。ANALYSIS_V は上げていない（整理済みの記事は整理し直さない。まとめ直しで整える）
   - 検索窓（v0.8）：タブの下に1つ。言葉はタブを切り替えても残り、× ボタン（または Esc）で一度に消せる。読んだ記事・先行事例・ネタ帳（テーマとネタ）・会社の一覧・会社ページの PR TIMES の記事を絞る。正式な会社名でも探せる
   - 見た目（v0.7）：色の名前は Watcher とそろえ、文字と背景の差を大きくした（補足の文字も 4.5:1 以上）。カードは「課題・狙い」「トーク例」「自分のメモ」に見出しを付け、業界（青）・規模/段階（緑）・課題（黄）で色を分ける
 - 関数：`functions/`（codebase `knowledge`、関数名は `kb` で始める）。デプロイは GitHub Actions が `--only hosting:knowledge,functions:knowledge` で出す
@@ -114,6 +116,7 @@
 - [x] レポート（デイリー・ウィークリー）をアプリで（v0.15）
 - [x] レポートのメール（Resend）（v0.16）
 - [x] Claude のチャットから質問（MCP）（v0.17）
+- [x] テーマのまとめ直し（AI の案 → 本人が反映。ボタン＋毎週の自動）と、新しいテーマを作りすぎない指示（v0.18）
 - [ ] 社外パートナーの招待
 
 ## データの形（自分のコレクション）
@@ -126,4 +129,5 @@
 - `kbMeta/index`：bucketCursor、lastRunAt、last、stats（total・done・excluded・waitingEmb）、lastError。`kbMeta/indexBatches`：出しっぱなしの頼みの ID。`kbMeta/batch_{ID}`：頼みの中の記事の対応
 - `kbMeta/ingest`：cursor（handoff の updatedAt と記事ID）、lastRunAt、last（回ごとの件数）、total
 - `kbMeta/usage_{YYYYMMDD}`：モデルごとのトークン数・requests、usd（見積もり）、by（用途ごとの回数）
+- `kbMeta/themeMerge`：state（working / proposed / nochange / applied / dismissed / failed）、groups（name・service・description・from）、basis（テーマの指紋）、before・after（テーマの数）、by（button / weekly）、model、at、appliedAt、error
 - `kbMeta/lock_{name}`：重なって動かないための印

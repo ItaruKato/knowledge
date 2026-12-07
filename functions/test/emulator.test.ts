@@ -229,3 +229,60 @@ describe.skipIf(!HOST)('Firestore エミュレーター', () => {
     expect([a, b].filter((x) => 'skipped' in x && x.skipped)).toHaveLength(1);
   }, 20_000);
 });
+
+import { applyThemeMerge, proposeThemeMerge } from '../src/themes';
+
+describe.skipIf(!HOST)('テーマのまとめ直し（エミュレーター）', () => {
+  beforeAll(() => {
+    if (!getApps().length) initializeApp({ projectId: PROJECT });
+    db = getFirestore();
+  });
+  beforeEach(async () => {
+    await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' });
+  });
+
+  async function seed() {
+    const svc = '資金調達・M&A支援';
+    for (const [name, count] of [['A調達', 1], ['B調達', 1], ['C融資', 1], ['空', 0]] as const)
+      await db.doc(`kbThemes/${name}`).set({ name, count, service: svc, description: name });
+    await db.doc('kbArticles/1.1').set({ state: 'done', title: 't1', themes: ['A調達', 'C融資'], kb: { themes: [{ name: 'A調達' }, { name: 'C融資' }] } });
+    await db.doc('kbArticles/1.2').set({ state: 'done', title: 't2', themes: ['B調達'], kb: { themes: [{ name: 'B調達' }] } });
+  }
+  const proposal = {
+    groups: [
+      { name: 'シード期の資金調達', service: '資金調達・M&A支援', description: 'まとめ', from: ['A調達', 'B調達'] },
+      { name: 'C融資', service: '資金調達・M&A支援', description: 'C融資', from: ['C融資'] },
+    ],
+  };
+
+  it('案を作るだけでは記事は変わらず、反映すると記事とテーマが置き換わる', async () => {
+    await seed();
+    const seen: string[] = [];
+    expect(await proposeThemeMerge({ db, client: fakeClient([proposal as unknown as AnalysisOut], seen) }, 'button')).toBe('proposed');
+    expect(seen[0]).toContain('A調達');
+    expect(seen[0]).not.toContain('- 空');
+    expect((await db.doc('kbArticles/1.1').get()).get('themes')).toEqual(['A調達', 'C融資']);
+    const m = (await db.doc('kbMeta/themeMerge').get()).data()!;
+    expect(m.state).toBe('proposed');
+    expect(m.before).toBe(3);
+    expect(m.after).toBe(2);
+
+    expect(await applyThemeMerge(db)).toEqual({ articles: 2, themes: 2 });
+    expect((await db.doc('kbArticles/1.1').get()).get('themes')).toEqual(['シード期の資金調達', 'C融資']);
+    expect((await db.doc('kbArticles/1.2').get()).get('kb.themes')).toEqual([{ name: 'シード期の資金調達' }]);
+    const t = await db.collection('kbThemes').get();
+    expect(Object.fromEntries(t.docs.map((d) => [d.id, d.get('count')]))).toEqual({ シード期の資金調達: 2, C融資: 1 });
+    expect((await db.doc('kbMeta/themeMerge').get()).get('state')).toBe('applied');
+    // 同じ案は2回反映できない。毎週の自動は、テーマが変わっていなければ何もしない
+    await expect(applyThemeMerge(db)).rejects.toThrow('反映できる案がありません');
+    expect(await proposeThemeMerge({ db, client: fakeClient([]) }, 'weekly')).toBe('skipped');
+  });
+
+  it('案のあとにテーマが変わったら反映しない', async () => {
+    await seed();
+    await proposeThemeMerge({ db, client: fakeClient([proposal as unknown as AnalysisOut]) }, 'button');
+    await db.doc('kbThemes/D新').set({ name: 'D新', count: 1, service: 'その他', description: '' });
+    await expect(applyThemeMerge(db)).rejects.toThrow('増えたり減ったり');
+    expect((await db.doc('kbArticles/1.1').get()).get('themes')).toEqual(['A調達', 'C融資']);
+  });
+});

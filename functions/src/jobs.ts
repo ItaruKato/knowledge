@@ -5,6 +5,7 @@ import { analyzeIndexed, searchIndex, type SearchFilters } from './search';
 import { askQuestion } from './ask';
 import { dailyReport, weeklyReport } from './reports';
 import { approve, cleanupExpired, revokeAll } from './mcp/oauth';
+import { applyThemeMerge, dismissThemeMerge, proposeThemeMerge } from './themes';
 import type { Embed } from './vertex';
 import type { SendMail } from './mail';
 
@@ -18,9 +19,12 @@ import type { SendMail } from './mail';
  * - mcp_approve: Claude のチャットの窓口（MCP）のログインを本人が許可した（rid: 依頼の ID）。ルールで本人しか書けないので、これが本人の確認になる
  * - mcp_revoke: 窓口の全部の接続を切る
  * - ask: アプリ内の質問（q: 質問）。答えは result（answer・sources）。履歴として残す（1日たっても消さない）
+ * - theme_propose: ネタ帳のテーマのまとめ直し案を作る（案は kbMeta/themeMerge。記事には反映しない）
+ * - theme_apply: 本人が確かめた案を記事とテーマに反映する
+ * - theme_dismiss: 案を見送る
  */
 export interface KbJob {
-  type: 'company' | 'search' | 'analyze' | 'ask' | 'report' | 'mcp_approve' | 'mcp_revoke';
+  type: 'company' | 'search' | 'analyze' | 'ask' | 'report' | 'mcp_approve' | 'mcp_revoke' | 'theme_propose' | 'theme_apply' | 'theme_dismiss';
   rid?: string;
   kind?: 'daily' | 'weekly';
   id?: string;
@@ -84,6 +88,21 @@ export async function runJob(deps: JobDeps, ref: DocumentReference): Promise<str
       const r = await askQuestion({ db: deps.db, client: deps.client, embed: deps.embed }, String(job.q ?? ''));
       await ref.update({ state: 'done', result: r, doneAt: FieldValue.serverTimestamp() });
       return 'answered';
+    }
+    if (job.type === 'theme_propose') {
+      const r = await proposeThemeMerge(deps, 'button');
+      await ref.update({ state: 'done', result: r, doneAt: FieldValue.serverTimestamp() });
+      return r;
+    }
+    if (job.type === 'theme_apply') {
+      const r = await applyThemeMerge(deps.db);
+      await ref.update({ state: 'done', result: r, doneAt: FieldValue.serverTimestamp() });
+      return 'applied';
+    }
+    if (job.type === 'theme_dismiss') {
+      await dismissThemeMerge(deps.db);
+      await ref.update({ state: 'done', doneAt: FieldValue.serverTimestamp() });
+      return 'dismissed';
     }
     if (job.type === 'analyze') {
       if (!AID_RE.test(job.id ?? '')) throw new Error('記事IDが正しくありません');

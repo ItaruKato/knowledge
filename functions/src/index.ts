@@ -13,6 +13,7 @@ import { vertexEmbed } from './vertex';
 import { dailyReport, weeklyReport } from './reports';
 import { resendSender } from './mail';
 import { handle } from './mcp/server';
+import { proposeThemeMerge } from './themes';
 
 /**
  * Knowledge Base の Cloud Functions（codebase: knowledge）。
@@ -75,6 +76,18 @@ export const kbWeeklyReport = onSchedule(
   async () => {
     const r = await weeklyReport({ db, client: claude, send: sender() });
     logger.info('kb weekly report', r);
+  },
+);
+
+/**
+ * ネタ帳のテーマのまとめ直し案（毎週日曜 20:30。ウィークリーの前）。案を作るだけで、反映は本人がネタ帳で「反映する」を押したとき。
+ * 前の案からテーマが変わっていなければ何もしない
+ */
+export const kbThemeReview = onSchedule(
+  { ...common, schedule: '30 20 * * 0', timeoutSeconds: 300, memory: '512MiB', secrets: [anthropicKey], retryCount: 1 },
+  async () => {
+    const r = await proposeThemeMerge({ db, client: claude }, 'weekly');
+    logger.info('kb theme review', { result: r });
   },
 );
 

@@ -42,7 +42,7 @@ const PLACEHOLDER: Record<string, string> = {
 
 function Home({ user }: { user: User }) {
   const path = useRoute();
-  const { data, error } = useKb();
+  const { data, error, reload } = useKb();
   // 検索した言葉（タブを切り替えても残す。× で一度に消せる）
   const [q, setQ] = useState('');
   // 全記事のタブで Enter を押した回数（押すたびに探す）
@@ -90,7 +90,7 @@ function Home({ user }: { user: User }) {
       {!data && !error && <p className="note">読み込み中…</p>}
       {data && tab === '/' && <ArticlesPage data={data} q={q} />}
       {data && tab === '/cases' && <CasesPage data={data} q={q} />}
-      {data && tab === '/themes' && <ThemesPage data={data} theme={theme} q={q} />}
+      {data && tab === '/themes' && <ThemesPage data={data} theme={theme} q={q} onChanged={reload} />}
       {data && tab === '/all' && <AllPage data={data} q={q} submitSeq={submitSeq} />}
       {data && tab === '/ask' && <AskPage data={data} />}
       {data && tab === '/reports' && <ReportsPage data={data} />}

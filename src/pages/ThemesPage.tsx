@@ -3,10 +3,12 @@ import { byStarsThenDate, matchesText, themesByService } from '../lib/kb';
 import { fmtDate, n } from '../lib/format';
 import { linkProps } from '../lib/router';
 import type { KbData } from '../data/useKb';
+import { ThemeMergeBox } from '../components/ThemeMergeBox';
 
 /** テーマ別のネタ帳：左にテーマ（サービスごと）、右にそのテーマのネタ（トーク例＋根拠の記事＋数字） */
-export function ThemesPage({ data, theme, q }: { data: KbData; theme: string | null; q: string }) {
+export function ThemesPage({ data, theme, q, onChanged }: { data: KbData; theme: string | null; q: string; onChanged: () => void }) {
   const w = q.normalize('NFKC').toLowerCase().trim();
+  const counts = useMemo(() => Object.fromEntries(data.themes.filter((t) => t.count > 0).map((t) => [t.name, t.count])), [data.themes]);
   // 検索中は、名前・説明に言葉を含むテーマと、言葉に当てはまるネタがあるテーマだけを並べる
   const groups = useMemo(() => {
     if (!w) return themesByService(data.themes);
@@ -44,7 +46,10 @@ export function ThemesPage({ data, theme, q }: { data: KbData; theme: string | n
       </aside>
       <section className="results">
         {!theme ? (
-          <p className="note onlypc">左からテーマを選んでください。</p>
+          <>
+            <p className="note onlypc">左からテーマを選んでください。</p>
+            <ThemeMergeBox counts={counts} onChanged={onChanged} />
+          </>
         ) : (
           <>
             <div className="toolbar">
