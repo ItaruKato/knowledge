@@ -54,4 +54,7 @@ export interface IngestStatus {
 export interface KbCompanyInfo {
   businesses?: string[];
   capital?: { counterpart: string; relation: string; date: string; articleId: string }[];
+  /** v3 から：投資を事業として行っている会社（VC・CVC・ファンドなど）か。AI の判断 */
+  investor?: boolean;
+  investorNote?: string;
 }

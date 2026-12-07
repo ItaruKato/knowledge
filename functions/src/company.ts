@@ -13,8 +13,8 @@ import { addUsage, usageOf, type Usage } from './usage';
  * 材料：台帳の会社の情報、PR TIMES の記事のタイトルと日付（2025-11 以降）、本人が読んだ記事の整理とメモ。
  */
 
-/** まとめ方を変えたら上げる（上げると、まとめのある会社を一度ずつまとめ直す。v2：ビジネスと資本関係を足した） */
-export const COMPANY_V = 2;
+/** まとめ方を変えたら上げる（上げると、まとめのある会社を一度ずつまとめ直す。v2：ビジネスと資本関係を足した。v3：投資家かどうかを足した） */
+export const COMPANY_V = 3;
 /** 資本関係（この会社から見た向き） */
 export const CAPITAL_RELATIONS = ['出資を受けた', '出資した', '買収した', '買収された', '子会社化した', '子会社になった', '資本業務提携', '合併', '事業を譲り受けた', '事業を譲渡した', '親会社', '子会社・グループ会社'] as const;
 export const EVENT_TYPES = ['資金調達', 'M&A', '資本業務提携・提携', '上場', '新規事業・新商品', '組織・人事', 'その他'] as const;
@@ -29,6 +29,8 @@ export const CompanyOut = z.object({
   fits: z.array(z.object({ service: z.enum(SERVICES), reason: z.string() })),
   businesses: z.array(z.string()),
   capital: z.array(z.object({ counterpart: z.string(), relation: z.enum(CAPITAL_RELATIONS), date: z.string(), articleId: z.string() })),
+  investor: z.boolean(),
+  investorNote: z.string(),
 });
 export type CompanyAi = z.infer<typeof CompanyOut>;
 
@@ -43,7 +45,9 @@ fits: 担当者のサービスのうち、この会社に必要になりそう�
 businesses: この会社のビジネス（事業）を1〜3個。似たビジネスの会社どうしをつなぐのに使う。「いまあるビジネス」に合うものがあれば、その名前を一字一句そのまま使う。合うものがないときだけ新しく作る。
   名前は、何を誰にどう売っているかが分かる短い名詞句（6〜16字。例: 「SNSマーケティング支援」「中小企業向け会計SaaS」「成層圏の観測プラットフォーム」「物流倉庫のロボット化」）。会社名・商品名は入れない。業界名だけ（「IT」「製造」）のような広すぎる名前は避ける。
 capital: この会社の資本関係を、記事一覧から拾う。出資・資金調達の引受先、買収・被買収、子会社化、資本業務提携、合併、事業譲渡、親会社・子会社。資本の動きのない業務提携・販売提携は入れない。
-  counterpart は相手の会社・ファンドの名前（記事に書かれたまま。複数なら1社ずつ別に）。relation はこの会社から見た関係。date は記事の日付（YYYY-MM-DD）。articleId は根拠にした記事のID（一覧にあるIDだけ）。相手が分からないものは入れない。`;
+  counterpart は相手の会社・ファンドの名前（記事に書かれたまま。複数なら1社ずつ別に）。relation はこの会社から見た関係。date は記事の日付（YYYY-MM-DD）。articleId は根拠にした記事のID（一覧にあるIDだけ）。相手が分からないものは入れない。
+investor: この会社が、ほかの会社への投資を事業として行っているなら true。ベンチャーキャピタル（VC）・CVC（事業会社の投資部門・投資子会社）・投資ファンドの運営会社・プライベートエクイティ・投資事業組合・投資会社・事業として出資するエンジェル投資の会社など。出資を受けただけの会社、たまたま1回出資しただけの事業会社は false。分からないときは false。
+investorNote: investor が true のとき、そう判断した理由を1文（例: 「シード期のスタートアップに投資するVCファンドを運営」）。false なら空文字。`;
 
 export interface CompanyMaterial {
   name: string;
@@ -138,6 +142,8 @@ export function tidyCompany(o: CompanyAi, ids: Set<string>): CompanyAi {
       .slice(0, 30)
       .map((c) => ({ counterpart: cut(c.counterpart, 80), relation: c.relation, date: cut(c.date, 10), articleId: c.articleId }))
       .sort((x, y) => x.date.localeCompare(y.date)),
+    investor: o.investor === true,
+    investorNote: o.investor === true ? cut(o.investorNote, 160) : '',
   };
 }
 

@@ -8,7 +8,7 @@ import { getFirestore, Timestamp, type Firestore } from 'firebase-admin/firestor
 import type Anthropic from '@anthropic-ai/sdk';
 import { ingestSweep } from '../src/ingest';
 import { runJob } from '../src/jobs';
-import type { CompanyAi } from '../src/company';
+import { COMPANY_V, type CompanyAi } from '../src/company';
 import type { AnalysisOut } from '../src/analyze';
 
 const HOST = process.env.FIRESTORE_EMULATOR_HOST;
@@ -154,6 +154,8 @@ describe.skipIf(!HOST)('Firestore エミュレーター', () => {
       fits: [],
       businesses: ['会計SaaS'],
       capital: [{ counterpart: 'テストVC', relation: '出資を受けた', date: '2026-11-10', articleId: ID }],
+      investor: false,
+      investorNote: '',
     };
     const seen: string[] = [];
     const client = fakeClient([ai as unknown as AnalysisOut], seen);
@@ -163,9 +165,9 @@ describe.skipIf(!HOST)('Firestore エミュレーター', () => {
     expect(seen[0]).toContain(`${ID}｜2026-11-10｜シリーズAで調達`);
     expect((await db.doc('kbCompanies/12345').get()).data()).toMatchObject({
       state: 'done',
-      v: 2,
+      v: COMPANY_V,
       name: 'テスト株式会社',
-      ai: { events: [{ articleId: ID }], businesses: ['会計SaaS'], capital: [{ counterpart: 'テストVC' }] },
+      ai: { events: [{ articleId: ID }], businesses: ['会計SaaS'], capital: [{ counterpart: 'テストVC' }], investor: false, investorNote: '' },
     });
     expect((await ref.get()).get('state')).toBe('done');
 
@@ -177,7 +179,7 @@ describe.skipIf(!HOST)('Firestore エミュレーター', () => {
 
   it('まとめ方を変えたら（COMPANY_V）、古いまとめの会社を一度ずつまとめ直す依頼を足す', async () => {
     await db.doc('kbCompanies/1').set({ v: 1, state: 'done' });
-    await db.doc('kbCompanies/2').set({ v: 2, state: 'done' });
+    await db.doc('kbCompanies/2').set({ v: COMPANY_V, state: 'done' });
     await ingestSweep({ db, client: fakeClient([]), get: async () => PAGE });
     await ingestSweep({ db, client: fakeClient([]), get: async () => PAGE });
     const jobs = (await db.collection('kbJobs').get()).docs.map((d) => d.data());

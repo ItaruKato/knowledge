@@ -130,7 +130,9 @@ a { color: var(--accent); }
 .page { max-width: 920px; margin: 0 auto; padding: 20px 16px 32px; display: flex; flex-direction: column; gap: 16px; }
 .page.wide { max-width: 1240px; }
 .pagehead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.pagehead b { font-size: 20px; letter-spacing: 0.01em; }
+.pagehead b, .pagehead .brand { font-size: 20px; font-weight: 700; letter-spacing: 0.01em; }
+.pagehead .brand { color: var(--ink); text-decoration: none; }
+.pagehead .brand:hover { color: var(--accent); }
 .pagehead .meta { color: var(--ink-3); font-size: 12px; font-family: var(--f-mono); }
 .pagehead .ghost { margin-left: auto; }
 .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; scrollbar-width: none; }
@@ -256,6 +258,14 @@ a.chip:hover { border-color: var(--accent); color: var(--accent); background: va
 .crow { display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: var(--ink); padding: 14px 18px; }
 .crow b { font-size: 16px; }
 .crow:hover { border-color: var(--accent); }
+/* v0.19：会社の 非上場・上場・投資家 のタブ */
+.ctabs { margin-left: 0; }
+.ctabs button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; font-size: 14.5px; }
+.ctabs .n { font-family: var(--f-mono); font-size: 12px; background: var(--surface-2); color: var(--ink-2); border-radius: 999px; padding: 0 8px; line-height: 1.7; }
+.ctabs button[aria-pressed='true'] .n { background: transparent; color: inherit; }
+.crowhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.badge.inv { background: var(--amber-bg); border-color: transparent; color: var(--amber); }
+.crownote { font-size: 13px; color: var(--ink-2); }
 .company { display: flex; flex-direction: column; gap: 14px; }
 .company .themehead .ghost { align-self: flex-start; margin-bottom: 4px; }
 .cgrid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; align-items: start; }

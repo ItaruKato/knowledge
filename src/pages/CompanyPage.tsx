@@ -117,6 +117,9 @@ interface KbCompany {
     /** v2 から：ビジネス（事業）と資本関係 */
     businesses?: string[];
     capital?: { counterpart: string; relation: string; date: string; articleId: string }[];
+    /** v3 から：投資を事業として行っているか */
+    investor?: boolean;
+    investorNote?: string;
   };
 }
 
@@ -225,6 +228,11 @@ export function CompanyPage({ data, cid, q }: { data: KbData; cid: string; q: st
           {industry && <span className="badge">{industry}</span>}
           {stage && <span className="badge">{stage}</span>}
           {p.listed && <span className="badge">{p.listed}</span>}
+          {kbc?.ai?.investor && (
+            <span className="badge inv" title={kbc.ai.investorNote || undefined}>
+              投資家
+            </span>
+          )}
           {g.closeDate && <span className="badge wait">閉鎖 {g.closeDate}</span>}
         </div>
         <small className="sub">

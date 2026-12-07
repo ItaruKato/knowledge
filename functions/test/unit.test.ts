@@ -113,10 +113,15 @@ describe('company', () => {
           { date: '2026-01-01', type: 'M&A', title: 'a', amount: '', counterpart: '', articleId: '1.9' },
           { date: '2026-05-01', type: 'その他', title: 'x', amount: '', counterpart: '', articleId: 'nope' },
         ],
+        investor: false,
+        investorNote: '理由が残っていても',
       },
       new Set(['1.9', '2.9']),
     );
     expect(t.events.map((e) => e.title)).toEqual(['a', 'b']);
+    // 投資家でなければ理由は空にする
+    expect(t.investor).toBe(false);
+    expect(t.investorNote).toBe('');
     // ビジネス名はそろえて重なりを除き、2文字未満は捨てる。資本関係は根拠の記事と相手があるものだけ
     expect(t.businesses).toEqual(['SNSマーケティング支援']);
     expect(t.capital).toEqual([{ counterpart: 'みずほ銀行', relation: '出資を受けた', date: '2026-11-01', articleId: '2.9' }]);

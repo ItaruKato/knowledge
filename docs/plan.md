@@ -86,6 +86,7 @@
   - 記事を整理したら、その会社のまとめの依頼（`kbJobs`、type company）を足す。HP の読み込みは自動では依頼しない（本人がボタンで指示したときだけ、画面が `webQueue/{会社ID}` に manual: true で依頼する。処理は prtimes-inbox の companyWebSweep）
   - `kbJobRun`（Firestore の kbJobs に依頼が書かれた瞬間に動く。外から呼べる入口ではない）：会社ページの AI のまとめ（`kbCompanies`）。材料が同じならまとめ直さない（画面の「まとめ直す」は作り直す）。届かなかった依頼は kbIngest が拾い、1日たった依頼は消す
   - 会社のまとめ v2（COMPANY_V=2）：ビジネス（businesses）と資本関係（capital：相手・関係・日付・根拠の記事ID）を足した。COMPANY_V を上げると、kbIngest が古いまとめの会社を1回に5社ずつまとめ直す依頼を足す（upgradeAskedV で二重に頼まない）
+  - 会社のまとめ v3（COMPANY_V=3、v0.19）：投資を事業にしている会社か（investor：VC・CVC・ファンド運営など。出資を受けただけ・1回出資しただけは false）と理由（investorNote）を足した。会社タブは 非上場・上場・投資家 に分ける。上場かどうかは台帳の companies.profile.listed（「未上場」か市場の名前）、欄がなければ AI の規模・段階が「上場企業」なら上場、それもなければ非上場。投資家は上場・非上場のどちらかにも出る。見出しの「Knowledge Base」を押すと最初のページ（読んだ記事）へ戻る
   - 会社のまとめの材料：台帳（companies・companyArticles のタイトルと日付、300件まで）、読んだ記事の整理とメモ、Long List（longlist/{会社ID} があれば）。出来事（調達・M&A など）は根拠の記事IDつき。一覧にないIDは捨てる
 - バージョン：画面の上と下に `v{package.json の version} · 最終更新 {ビルドした日時}`（GitHub Actions のビルドではコミット番号も）。機能を足したら package.json の version を上げる（0.x の2つ目の数字）。各カードには AI の整理の版（`ANALYSIS_V`）と整理した日時
 - 権限（本人が 2026-11-12 に Cloud Shell で付けた。Firestore のトリガー kbJobRun に必要）：Pub/Sub のサービスエージェントに `roles/iam.serviceAccountTokenCreator`、既定のコンピュートアカウントに `roles/run.invoker`・`roles/eventarc.eventReceiver`。どれも Google の内部アカウントで、外から呼べるようにはしていない
@@ -125,7 +126,7 @@
 - `kbArticles/{記事ID}`：v、id、companyId、source（handoff）、title・company・url・publishedAt、readAt、memo・myTags・stars（Watcher から写す）、draft（Watcher の AI の下書き）、bodyFrom（page / lead）、kb（articleType・industry・stage・stageReason・challenges・challengeNote・isCase・caseTitle・caseSummary・facts・talk）、themes（テーマ名の配列）、model、analyzedAt、analysisV、inputHash、state（done / failed）、tries、error
 - `kbBodies/{記事ID}`：body（記事ページの本文、最大2万字。取れなければ冒頭）、from（page / lead）、at
 - `kbThemes/{テーマ名}`：name、count（入っている記事の数）、service、description、by（ai）、createdAt・updatedAt
-- `kbCompanies/{会社ID}`：v、id、name、ai（summary・recent・events[date・type・title・amount・counterpart・articleId]・angles・fits・businesses・capital[counterpart・relation・date・articleId]）、upgradeAskedV、model、at、inputHash、articleCount・readCount、state（working / done / failed）、error
+- `kbCompanies/{会社ID}`：v、id、name、ai（summary・recent・events[date・type・title・amount・counterpart・articleId]・angles・fits・businesses・capital[counterpart・relation・date・articleId]・investor・investorNote）、upgradeAskedV、model、at、inputHash、articleCount・readCount、state（working / done / failed）、error
 - `kbJobs/{自動ID}`：type（company）、id、redo、state（ready / working / done / failed）、at、result、error、by（ingest なら関数から）
 - `kbIndex/{記事ID}`：id・title・company・companyId・url・publishedAt・lead・keywords、state（new / done / excluded）、emb（768 次元）、type・industry・industryFrom（ledger / ai）・isCase、needsEmb・needsCls・clsBatch（処理待ちの印）、excludedBy（rule / ai）
 - `kbMeta/index`：bucketCursor、lastRunAt、last、stats（total・done・excluded・waitingEmb）、lastError。`kbMeta/indexBatches`：出しっぱなしの頼みの ID。`kbMeta/batch_{ID}`：頼みの中の記事の対応

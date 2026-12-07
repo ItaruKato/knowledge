@@ -67,7 +67,9 @@ function Home({ user }: { user: User }) {
   return (
     <div className={`page ${tab === '/' ? '' : 'wide'} ${tab === '/graph' ? 'full' : ''}`}>
       <header className="pagehead">
-        <b>Knowledge Base</b>
+        <a className="brand" title="最初のページ（読んだ記事）へ" {...linkProps('/')}>
+          Knowledge Base
+        </a>
         <span className="meta" title={__COMMIT__ ? `コミット ${__COMMIT__}` : undefined}>
           v{__APP_VERSION__} · 最終更新 {fmtTime(__BUILD_TIME__)}
         </span>
