@@ -416,3 +416,27 @@ button.chip:hover { border-color: var(--accent); color: var(--accent); backgroun
 .moretoggle:hover { border-color: var(--accent); background: var(--accent-soft); }
 .moretoggle::after { content: ' ▾'; }
 .moretoggle[aria-expanded='true']::after { content: ' ▴'; }
+
+/* ---- 今日の出会い（v0.20） ---- */
+.pickshead { display: flex; flex-direction: column; gap: 8px; }
+.pickshead h2 { margin: 0; font-size: 22px; }
+.pickshead .chips { margin-left: auto; }
+.pickshead .chip[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+b.pk { border-radius: 6px; padding: 0 6px; }
+.pk.near { background: var(--accent-soft); color: var(--accent); }
+.pk.far { background: var(--amber-bg); color: var(--amber); }
+.badge.pk.near { border-color: transparent; }
+.badge.pk.far { border-color: transparent; }
+.card.kbcard.pick.far { border-top-color: var(--amber); }
+.pick .sum { color: var(--ink); }
+.pick .sum .lbl { margin-right: 6px; }
+.bridge { border-left: 3px solid var(--accent); background: var(--surface-2); border-radius: 0 10px 10px 0; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
+.pick.far .bridge { border-left-color: var(--amber); }
+.bridge p { margin: 0; font-size: 14px; line-height: 1.75; color: var(--ink); }
+.pickacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.rate { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: 5px 14px; font-size: 13.5px; font-weight: 700; }
+.rate:hover { border-color: var(--stage); color: var(--stage); }
+.rate[aria-pressed='true'] { background: var(--stage); border-color: var(--stage); color: var(--paper); }
+.rate.meh:hover { border-color: var(--ink-3); color: var(--ink); }
+.rate.meh[aria-pressed='true'] { background: var(--ink-3); border-color: var(--ink-3); color: var(--paper); }
+.pickacts .sub { font-size: 12px; }

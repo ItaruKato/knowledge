@@ -243,7 +243,13 @@ export function ReportsPage({ data }: { data: KbData }) {
     () =>
       onSnapshot(
         collection(db, 'kbReports'),
-        (s) => setReports(s.docs.map((d) => ({ ...(d.data() as Omit<Report, 'id'>), id: d.id })).sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))),
+        (s) =>
+          setReports(
+            s.docs
+              .map((d) => ({ ...(d.data() as Omit<Report, 'id'>), id: d.id }))
+              // 今日の出会い（kind: picks）も kbReports にあるが、別のタブで出す
+              .filter((r) => r.kind === 'daily' || r.kind === 'weekly')
+              .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))),
         () => setReports([]),
       ),
     [],

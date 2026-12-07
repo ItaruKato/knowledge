@@ -19,9 +19,11 @@ import { AllPage } from './pages/AllPage';
 import { AskPage } from './pages/AskPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { McpLoginPage } from './pages/McpLoginPage';
+import { PicksPage } from './pages/PicksPage';
 
 const TABS = [
   { path: '/', label: '読んだ記事' },
+  { path: '/picks', label: '今日の出会い' },
   { path: '/cases', label: '先行事例' },
   { path: '/themes', label: 'ネタ帳' },
   { path: '/companies', label: '会社' },
@@ -47,7 +49,9 @@ function Home({ user }: { user: User }) {
   const [q, setQ] = useState('');
   // 全記事のタブで Enter を押した回数（押すたびに探す）
   const [submitSeq, setSubmitSeq] = useState(0);
-  const tab = path.startsWith('/cases')
+  const tab = path.startsWith('/picks')
+    ? '/picks'
+    : path.startsWith('/cases')
     ? '/cases'
     : path.startsWith('/themes')
       ? '/themes'
@@ -65,7 +69,7 @@ function Home({ user }: { user: User }) {
   const cid = /^\/c\/(\d{1,12})$/.exec(path)?.[1] ?? null;
   const theme = path.startsWith('/themes/') ? path.slice('/themes/'.length) || null : null;
   return (
-    <div className={`page ${tab === '/' ? '' : 'wide'} ${tab === '/graph' ? 'full' : ''}`}>
+    <div className={`page ${tab === '/' || tab === '/picks' ? '' : 'wide'} ${tab === '/graph' ? 'full' : ''}`}>
       <header className="pagehead">
         <a className="brand" title="最初のページ（読んだ記事）へ" {...linkProps('/')}>
           Knowledge Base
@@ -84,13 +88,14 @@ function Home({ user }: { user: User }) {
           </a>
         ))}
       </nav>
-      {/* 質問のタブには自分の入力欄があるので、上の検索窓は出さない */}
-      {tab !== '/ask' && tab !== '/reports' && (
+      {/* 質問のタブには自分の入力欄があるので、上の検索窓は出さない（レポート・今日の出会いは探すものがないので出さない） */}
+      {tab !== '/ask' && tab !== '/reports' && tab !== '/picks' && (
         <SearchBox value={q} onChange={setQ} placeholder={PLACEHOLDER[tab]} onSubmit={tab === '/all' ? () => setSubmitSeq((x) => x + 1) : undefined} />
       )}
       {error && <p className="err">読み込めませんでした：{error}</p>}
       {!data && !error && <p className="note">読み込み中…</p>}
       {data && tab === '/' && <ArticlesPage data={data} q={q} />}
+      {data && tab === '/picks' && <PicksPage data={data} />}
       {data && tab === '/cases' && <CasesPage data={data} q={q} />}
       {data && tab === '/themes' && <ThemesPage data={data} theme={theme} q={q} onChanged={reload} />}
       {data && tab === '/all' && <AllPage data={data} q={q} submitSeq={submitSeq} />}

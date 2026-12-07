@@ -6,6 +6,7 @@ import { askQuestion } from './ask';
 import { dailyReport, weeklyReport } from './reports';
 import { approve, cleanupExpired, revokeAll } from './mcp/oauth';
 import { applyThemeMerge, dismissThemeMerge, proposeThemeMerge } from './themes';
+import { makePicks, setFeedback } from './picks';
 import type { Embed } from './vertex';
 import type { SendMail } from './mail';
 
@@ -22,9 +23,12 @@ import type { SendMail } from './mail';
  * - theme_propose: ネタ帳のテーマのまとめ直し案を作る（案は kbMeta/themeMerge。記事には反映しない）
  * - theme_apply: 本人が確かめた案を記事とテーマに反映する
  * - theme_dismiss: 案を見送る
+ * - picks: 今日の出会いの5件を選び直す（前の回に出した記事は除く）
+ * - pick_feedback: 今日の出会いの記事への評価（id: 記事ID、value: like / meh / none）
  */
 export interface KbJob {
-  type: 'company' | 'search' | 'analyze' | 'ask' | 'report' | 'mcp_approve' | 'mcp_revoke' | 'theme_propose' | 'theme_apply' | 'theme_dismiss';
+  type: 'company' | 'search' | 'analyze' | 'ask' | 'report' | 'mcp_approve' | 'mcp_revoke' | 'theme_propose' | 'theme_apply' | 'theme_dismiss' | 'picks' | 'pick_feedback';
+  value?: 'like' | 'meh' | 'none';
   rid?: string;
   kind?: 'daily' | 'weekly';
   id?: string;
@@ -103,6 +107,18 @@ export async function runJob(deps: JobDeps, ref: DocumentReference): Promise<str
       await dismissThemeMerge(deps.db);
       await ref.update({ state: 'done', doneAt: FieldValue.serverTimestamp() });
       return 'dismissed';
+    }
+    if (job.type === 'picks') {
+      const r = await makePicks(deps, 'button');
+      await ref.update({ state: 'done', result: r, doneAt: FieldValue.serverTimestamp() });
+      return 'picked';
+    }
+    if (job.type === 'pick_feedback') {
+      if (!AID_RE.test(job.id ?? '')) throw new Error('記事IDが正しくありません');
+      if (!['like', 'meh', 'none'].includes(String(job.value))) throw new Error('評価が正しくありません');
+      await setFeedback(deps.db, job.id!, job.value!);
+      await ref.update({ state: 'done', doneAt: FieldValue.serverTimestamp() });
+      return 'noted';
     }
     if (job.type === 'analyze') {
       if (!AID_RE.test(job.id ?? '')) throw new Error('記事IDが正しくありません');

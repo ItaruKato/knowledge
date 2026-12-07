@@ -288,3 +288,96 @@ describe.skipIf(!HOST)('テーマのまとめ直し（エミュレーター）',
     expect((await db.doc('kbArticles/1.1').get()).get('themes')).toEqual(['A調達', 'C融資']);
   });
 });
+
+import { FieldValue } from 'firebase-admin/firestore';
+import { makePicks } from '../src/picks';
+
+describe.skipIf(!HOST)('今日の出会い（エミュレーター）', () => {
+  beforeAll(() => {
+    if (!getApps().length) initializeApp({ projectId: PROJECT });
+    db = getFirestore();
+  });
+  beforeEach(async () => {
+    await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' });
+  });
+
+  const NOW = Date.parse('2026-12-07T08:40:00+09:00');
+  /** 768 次元の向き：軸 i に寄ったベクトル（w で隣の軸に少し混ぜる） */
+  const vec = (i: number, w = 0) => Array.from({ length: 768 }, (_, k) => (k === i ? 1 : k === i + 1 ? w : 0));
+  async function seed() {
+    // 読んだ記事（軸 0）
+    await db.doc('kbArticles/9.1').set({ state: 'done', title: '読んだ', kb: { industry: 'SaaS', caseTitle: '読んだ見出し' }, themes: ['テーマ'] });
+    await db.doc('kbIndex/9.1').set({ state: 'done', title: '読んだ', publishedAt: '2026-11-01T10:00:00+09:00', emb: FieldValue.vector(vec(0)) });
+    // 候補：軸 0 に近いもの（となり）から、別の軸（遠く）まで 12 件。会社はみな別
+    for (let n = 1; n <= 12; n++) {
+      const near = n <= 6;
+      await db.doc(`kbIndex/1.${n}`).set({
+        state: 'done',
+        title: `記事${n}`,
+        company: `会社${n}`,
+        companyId: String(100 + n),
+        url: `https://prtimes.jp/main/html/rd/p/1.${n}.html`,
+        publishedAt: '2026-12-06T10:00:00+09:00',
+        lead: '冒頭',
+        industry: near ? `近い業界${n}` : `遠い業界${n}`,
+        type: '資金調達',
+        emb: FieldValue.vector(near ? vec(0, n / 10) : vec(10 + n)),
+      });
+    }
+    // 知識に入れない記事・古い記事は候補にしない
+    await db.doc('kbIndex/1.99').set({ state: 'excluded', title: 'セミナー', publishedAt: '2026-12-06T10:00:00+09:00', emb: FieldValue.vector(vec(0, 0.1)) });
+    await db.doc('kbIndex/1.98').set({ state: 'done', title: '古い', publishedAt: '2026-11-20T10:00:00+09:00', emb: FieldValue.vector(vec(0, 0.1)) });
+  }
+  const answer = (ns: number[]) => ({ picks: ns.map((n) => ({ n, reason: `理由${n}`, bridge: `つながり${n}` })) }) as unknown as AnalysisOut;
+
+  it('となり3件・遠く2件を選んで書き、出した記事は次の回に出さない。毎朝の自動は今日の分があれば作らない', async () => {
+    await seed();
+    const seen: string[] = [];
+    // AI は となり を4件・遠く を2件・知らない番号を返す → となり3件・遠く2件にそろう
+    const r = await makePicks({ db, client: fakeClient([answer([1, 2, 3, 4, 99, 13, 14])], seen) }, 'daily', NOW);
+    expect(r).toMatchObject({ picks: 5 });
+    expect(seen[0]).toContain('読んだ見出し');
+    expect(seen[0]).not.toContain('セミナー');
+    expect(seen[0]).not.toContain('古い');
+    const doc = (await db.doc('kbReports/picks_20261207').get()).data()!;
+    expect(doc.kind).toBe('picks');
+    expect(doc.items.map((x: { kind: string }) => x.kind)).toEqual(['near', 'near', 'near', 'far', 'far']);
+    expect(doc.items[0]).toMatchObject({ reason: '理由1', bridge: 'つながり1', nearestTitle: '読んだ見出し' });
+    const first = doc.items.map((x: { id: string }) => x.id);
+    expect(Object.keys((await db.doc('kbMeta/picks').get()).get('shown'))).toEqual(expect.arrayContaining(first));
+
+    // 毎朝の自動：今日の分があるので作らない
+    expect(await makePicks({ db, client: fakeClient([]) }, 'daily', NOW)).toEqual({ skipped: true });
+
+    // 「別の5件を選ぶ」：前の回の記事は候補に出ない
+    const seen2: string[] = [];
+    const r2 = await makePicks({ db, client: fakeClient([answer([1, 2, 3, 10, 11])], seen2) }, 'button', NOW);
+    expect(r2).toMatchObject({ round: 2 });
+    for (const id of first) expect(seen2[0]).not.toContain(`記事${id.split('.')[1]}｜`);
+  });
+
+  it('評価を覚え、取り消すと消える。評価した記事は候補に出さない', async () => {
+    await seed();
+    const ref = await db.collection('kbJobs').add({ type: 'pick_feedback', id: '1.5', value: 'like', state: 'ready' });
+    expect(await runJob({ db, client: fakeClient([]) }, ref)).toBe('noted');
+    const meh = await db.collection('kbJobs').add({ type: 'pick_feedback', id: '1.12', value: 'meh', state: 'ready' });
+    await runJob({ db, client: fakeClient([]) }, meh);
+    let fb = (await db.doc('kbMeta/picks').get()).get('feedback');
+    expect(fb['1.5']).toMatchObject({ v: 'like', title: '記事5' });
+    expect(fb['1.12'].v).toBe('meh');
+
+    const seen: string[] = [];
+    await makePicks({ db, client: fakeClient([answer([1, 2, 3, 7, 8])], seen) }, 'button', NOW);
+    expect(seen[0]).toContain('「おもしろい」と評価した記事:\n- 記事5');
+    expect(seen[0]).not.toContain('｜会社5｜');
+
+    const undo = await db.collection('kbJobs').add({ type: 'pick_feedback', id: '1.5', value: 'none', state: 'ready' });
+    await runJob({ db, client: fakeClient([]) }, undo);
+    fb = (await db.doc('kbMeta/picks').get()).get('feedback');
+    expect(fb['1.5']).toBeUndefined();
+    expect(fb['1.12'].v).toBe('meh');
+    // 正しくない評価は断る
+    const bad = await db.collection('kbJobs').add({ type: 'pick_feedback', id: '1.5', value: 'love', state: 'ready' });
+    expect(await runJob({ db, client: fakeClient([]) }, bad)).toBe('failed');
+  });
+});

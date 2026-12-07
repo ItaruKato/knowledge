@@ -293,3 +293,69 @@ describe('テーマのまとめ直し', () => {
     expect(themeBasis([{ name: 'a', count: 1 }])).not.toBe(themeBasis([{ name: 'a', count: 2 }]));
   });
 });
+
+import { choose, cosine, jitter, nearest, shortlist, type PickCand } from '../src/picks';
+
+describe('今日の出会いの選び方', () => {
+  const c = (id: string, sim: number, extra: Partial<PickCand> = {}): PickCand => ({
+    id,
+    title: id,
+    company: id,
+    companyId: id,
+    url: '',
+    publishedAt: '',
+    lead: '',
+    industry: `業界${id}`,
+    sim,
+    prefer: 0,
+    ...extra,
+  });
+  it('近さ（コサイン類似度）といちばん近いもの', () => {
+    expect(cosine([1, 0], [1, 0])).toBeCloseTo(1);
+    expect(cosine([1, 0], [0, 1])).toBeCloseTo(0);
+    expect(cosine([0, 0], [1, 0])).toBe(0);
+    expect(nearest([1, 0], [{ id: 'a', v: [0, 1] }, { id: 'b', v: [1, 0.1] }])).toMatchObject({ id: 'b' });
+    expect(nearest([1, 0], [])).toEqual({ sim: 0, id: undefined });
+    expect(jitter('x')).toBe(jitter('x'));
+  });
+  it('となりは近すぎる上位5%を外し、遠くは近さの下位から。同じ会社・同じ業界は重ねない', () => {
+    const cands = Array.from({ length: 40 }, (_, i) => c(`a${i}`, i / 40));
+    // 同じ会社の記事は1件だけ、同じ業界は2件まで
+    cands.push(c('dupCo', 0.8, { companyId: 'a35' }), c('i1', 0.01, { industry: 'X' }), c('i2', 0.02, { industry: 'X' }), c('i3', 0.03, { industry: 'X' }));
+    const { near, far } = shortlist(cands, new Set(), 'seed');
+    expect(near.length).toBeGreaterThanOrEqual(3);
+    expect(far.length).toBeGreaterThanOrEqual(2);
+    // いちばん近い記事（a39、a38）はとなりに入らない
+    expect(near.map((x) => x.id)).not.toContain('a39');
+    expect(Math.min(...near.map((x) => x.sim))).toBeGreaterThan(Math.max(...far.map((x) => x.sim)));
+    const ids = [...near, ...far].map((x) => x.companyId);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect([...near, ...far].filter((x) => x.industry === 'X').length).toBeLessThanOrEqual(2);
+  });
+  it('遠くは読んだことのない業界を先に、好みの評価も効く', () => {
+    const cands = [c('read', 0.05, { industry: 'SaaS' }), c('new', 0.05, { industry: '農業' }), ...Array.from({ length: 10 }, (_, i) => c(`n${i}`, 0.5 + i / 30))];
+    const { far } = shortlist(cands, new Set(['SaaS']), 'seed');
+    expect(far[0].id).toBe('new');
+    const liked = shortlist([c('meh', 0.05, { prefer: -0.4 }), c('like', 0.05, { prefer: 0.4 }), ...cands.slice(2)], new Set(), 's');
+    expect(liked.far[0].id).toBe('like');
+  });
+  it('AI の答えをとなり3件・遠く2件にそろえ、足りなければ候補の上から足す', () => {
+    const list = [
+      { kind: 'near' as const, id: 'n1' },
+      { kind: 'near' as const, id: 'n2' },
+      { kind: 'near' as const, id: 'n3' },
+      { kind: 'near' as const, id: 'n4' },
+      { kind: 'far' as const, id: 'f1' },
+      { kind: 'far' as const, id: 'f2' },
+    ];
+    const r = choose(list, [
+      { n: 5, reason: ' 遠い理由 ', bridge: 'b' },
+      { n: 4, reason: 'r4', bridge: 'b' },
+      { n: 4, reason: '重複', bridge: 'b' },
+      { n: 99, reason: 'なし', bridge: 'b' },
+    ]);
+    expect(r.map((x) => x.id)).toEqual(['n4', 'n1', 'n2', 'f1', 'f2']);
+    expect(r.find((x) => x.id === 'f1')!.reason).toBe('遠い理由');
+    expect(r.find((x) => x.id === 'n1')!.reason).toBe('');
+  });
+});

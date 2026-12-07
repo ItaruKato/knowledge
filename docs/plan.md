@@ -39,6 +39,7 @@
 | 質問の履歴 | 残す（2026-11-13、案どおり） |
 | レポート（⑦） | デイリー：昨日の注目記事（5〜10件）と今日の営業ネタ3つ。ウィークリー：今週のふりかえり・事例ベスト・来週動くとよい会社・AI の費用。追っている会社＝Long List の温度感 A・B と、進捗がアプローチ中・商談の会社（注目記事と来週動くとよい会社で優先）。メールは Resend＋送信用サブドメイン（2026-11-13 本人の決定） |
 | Claude のチャットから（⑧） | 窓口（MCP）をネットに置き、OAuth で本人だけ・読むだけ。メモと Long List の温度感・進捗も渡す。根拠つきで答える道具（ask、Opus）も入れる。Claude Code からもつなげる（2026-11-13 本人が設計を見て決定。「画面から関数を直接呼ばない」の唯一の例外） |
+| 今日の出会い（v0.20） | セレンディピティのタブ。1日5件（となり3件＝読んだ記事に近いが別の角度、遠く2件＝読んだことの少ない業界・話題）。AI が1件ずつ「なぜ今日読むとよいか」と「知識とのつながり」を書く。「おもしろい」「いまいち」で次からの選び方を変える。毎朝＋ボタンで選び直し（2026-12-07 本人の決定） |
 | まだ決めていない | ネタ1件の形（案：トーク例＋根拠の記事＋数字のカード）、質問の履歴（案：残す）、デイリー・ウィークリーの中身の細部 |
 
 ## 構成
@@ -62,6 +63,7 @@
     - 詳しく整理（kbJobs の analyze）：押した記事だけ。本文を取り、読んだ記事と同じ整理（Opus）をして kbArticles（source: search）に。知識に入れない種類なら外す。「読んだ記事」には出さず、先行事例・ネタ帳・つながり・会社ページに出す
     - Vertex AI は GitHub Actions のデプロイで API を有効にする。関数を動かすアカウント（既定のコンピュートアカウント）に roles/aiplatform.user が要る（本人が Cloud Shell で付ける）
   - 質問（v0.14、functions/src/ask.ts・src/pages/AskPage.tsx）：画面が kbJobs（type: ask, q）に書く → kbJobRun が答える。質問を数値にして kbIndex から近い順に200件 → 知識に入れない記事を除いて24件を根拠に。整理済みの記事は要約・数字・トーク例・メモも、上位6件は本文（kbBodies、なければ記事ページ）も渡す。Opus（effort high）が 結論・根拠の番号つきの要点・メモの引用・記事に基づかない一般的な知識（分けて）・記事だけでは足りないか・次に聞くとよいこと を返す。根拠の番号が渡した記事にない要点は捨てる。ask の依頼は1日たっても消さない（履歴）。読んだ記事は整理したときに kbIndex にも入れる（9月より前の記事も質問で見つかるように）
+  - 今日の出会い（v0.20、functions/src/picks.ts・src/pages/PicksPage.tsx）：`kbPicks`（毎日 8:40）と kbJobs（type: picks。「別の5件を選ぶ」）が、直近2日の全記事（kbIndex。知識に入れない記事・読んだ記事・出したことのある記事・評価した記事を除く）を、読んだ記事の数値（kbIndex の emb）との近さで分ける。となり＝近さの上位5〜25%（いちばん近い5%は知っている話題として外す）、遠く＝下位35%（読んだことのない業界を先に）。どちらも同じ会社は1件・同じ業界は2件まで、「おもしろい」に近いほど上げ「いまいち」に近いほど下げる。となり12件・遠く8件を Opus に渡し、となり3件・遠く2件と理由（reason）・つながり（bridge）を選ばせる。毎朝の自動は今日の分があれば作らない。評価は kbJobs（type: pick_feedback、value: like / meh / none）→ kbMeta/picks。kbJobRun は 1GiB に
   - レポート（v0.15、functions/src/reports.ts・src/pages/ReportsPage.tsx）：`kbDailyReport`（毎日 8:55）が昨日の全記事（kbIndex。知識に入れない記事を除く。多いときは追っている会社・事例らしい記事を先に900件まで）と★の例を Opus に渡し、注目記事と営業ネタを選ぶ。`kbWeeklyReport`（日曜 20:55）が月曜からの件数（種類別・読んだ記事・増えたテーマ）、事業の動きの記事（最大700件）と今週のメモから事例ベスト5・来週動くとよい会社5を選び、AI の費用（kbMeta/usage_日＋Watcher・台帳の aiUsage/日、1ドル=150円）を出す。kbReports/{daily_YYYYMMDD・weekly_YYYYMMDD} に書く。画面の「今すぐ作る」は kbJobs（type: report, kind）
   - メール（v0.16、functions/src/mail.ts）：Resend で report@kb.spark-partners.jp から本人あてだけに。キーは Secret Manager の RESEND_API_KEY（送信だけの権限・kb.spark-partners.jp だけ）。DNS（Cloudflare）に resend._domainkey.kb（TXT）・rsend.kb・send.kb（CNAME、DNS only）を本人が足した（2026-11-13）。リンクは PR TIMES の記事と自分のアプリだけ。送れなくてもレポートは残し、emailError に理由を書く
   - Claude のチャットの窓口（v0.17、functions/src/mcp/・src/pages/McpLoginPage.tsx・src/components/McpBox.tsx）
@@ -122,6 +124,7 @@
 - [x] レポートのメール（Resend）（v0.16）
 - [x] Claude のチャットから質問（MCP）（v0.17）
 - [x] テーマのまとめ直し（AI の案 → 本人が反映。ボタン＋毎週の自動）と、新しいテーマを作りすぎない指示（v0.18）
+- [x] 今日の出会い（となり3件・遠く2件、理由とつながりつき、評価で選び方が変わる）（v0.20）
 - [ ] 社外パートナーの招待
 
 ## データの形（自分のコレクション）
@@ -136,3 +139,5 @@
 - `kbMeta/usage_{YYYYMMDD}`：モデルごとのトークン数・requests、usd（見積もり）、by（用途ごとの回数）
 - `kbMeta/themeMerge`：state（working / proposed / nochange / applied / dismissed / failed）、groups（name・service・description・from）、basis（テーマの指紋）、before・after（テーマの数）、by（button / weekly）、model、at、appliedAt、error
 - `kbMeta/lock_{name}`：重なって動かないための印
+- `kbReports/picks_{YYYYMMDD}`：kind（picks）、date、round（その日の何回目）、items（id・kind（near / far）・title・company・companyId・url・publishedAt・industry・type・reason・bridge・nearestId・nearestTitle）、counts（candidates・near・far）、model、by（daily / button）、at、note。レポートのタブには出さない
+- `kbMeta/picks`：shown（出した記事ID → 日付。45日で忘れる）、feedback（記事ID → v（like / meh）・at・title。新しい300件まで）

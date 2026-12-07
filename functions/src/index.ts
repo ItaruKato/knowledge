@@ -14,6 +14,7 @@ import { dailyReport, weeklyReport } from './reports';
 import { resendSender } from './mail';
 import { handle } from './mcp/server';
 import { proposeThemeMerge } from './themes';
+import { makePicks } from './picks';
 
 /**
  * Knowledge Base の Cloud Functions（codebase: knowledge）。
@@ -43,7 +44,7 @@ export const kbIngest = onSchedule(
  * Firestore の書き込みで動くだけで、外から呼べる入口ではない。届かなかった分は kbIngest が拾う。
  */
 export const kbJobRun = onDocumentCreated(
-  { document: 'kbJobs/{jobId}', region: 'asia-northeast1', timeoutSeconds: 300, memory: '512MiB', secrets: [anthropicKey, resendKey], retry: false },
+  { document: 'kbJobs/{jobId}', region: 'asia-northeast1', timeoutSeconds: 300, memory: '1GiB', secrets: [anthropicKey, resendKey], retry: false },
   async (event) => {
     if (!event.data) return;
     await runJob({ db, client: claude, embed: vertexEmbed, send: sender(), log: (msg, data) => logger.info(msg, data) }, event.data.ref);
@@ -88,6 +89,18 @@ export const kbThemeReview = onSchedule(
   async () => {
     const r = await proposeThemeMerge({ db, client: claude }, 'weekly');
     logger.info('kb theme review', { result: r });
+  },
+);
+
+/**
+ * 今日の出会い（v0.20。毎朝 8:40。デイリーの前）。直近2日の全記事から、となり3件・遠く2件を選ぶ。
+ * 今日の分がもうあれば（ボタンで選び直したなど）何もしない
+ */
+export const kbPicks = onSchedule(
+  { ...common, schedule: '40 8 * * *', timeoutSeconds: 300, memory: '1GiB', secrets: [anthropicKey], retryCount: 1 },
+  async () => {
+    const r = await makePicks({ db, client: claude, log: (msg, data) => logger.info(msg, data) }, 'daily');
+    logger.info('kb picks', { result: r });
   },
 );
 
