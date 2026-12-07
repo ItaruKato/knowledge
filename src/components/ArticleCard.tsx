@@ -1,10 +1,17 @@
+import { useState } from 'react';
 import type { KbArticle } from '../types';
 import { fmtDate, fmtTime } from '../lib/format';
 import { linkProps } from '../lib/router';
 
-/** 記事1件のカード（読んだ記事・先行事例で使う）。name は画面に出す会社名（正式名が分かれば正式名） */
+/**
+ * 記事1件のカード（読んだ記事・先行事例で使う）。name は画面に出す会社名（正式名が分かれば正式名）。
+ * 文字が多いので、最初は 見出し・要約（2行まで）・自分のメモ だけを出し、元のタイトル・数字・課題・トーク例は「詳しく見る」で開く（2026-12-07 本人の決定）
+ */
 export function ArticleCard({ a, name }: { a: KbArticle; name?: string }) {
   const k = a.kb;
+  const [open, setOpen] = useState(false);
+  const parts = k ? [k.facts.length > 0 && '数字', k.challenges.length > 0 && '課題・狙い', k.talk.length > 0 && 'トーク例'].filter(Boolean) : [];
+  const more = Boolean(k && (k.caseTitle || parts.length));
   return (
     <article className="card kbcard">
       <div className="badges">
@@ -28,9 +35,20 @@ export function ArticleCard({ a, name }: { a: KbArticle; name?: string }) {
         </a>
         <span className="date">{fmtDate(a.publishedAt)}</span>
       </div>
-      {k?.caseTitle && <p className="orig">{a.title}</p>}
-      {(k?.caseSummary || a.draft?.summary) && <p className="sum">{k?.caseSummary || a.draft?.summary}</p>}
-      {k && k.facts.length > 0 && (
+      {open && k?.caseTitle && <p className="orig">{a.title}</p>}
+      {(k?.caseSummary || a.draft?.summary) && <p className={`sum ${open ? '' : 'clamp'}`}>{k?.caseSummary || a.draft?.summary}</p>}
+      {a.memo && (
+        <div className="block memo">
+          <b className="lbl">自分のメモ</b>
+          <p>{a.memo}</p>
+        </div>
+      )}
+      {more && (
+        <button type="button" className="moretoggle" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
+          {open ? '閉じる' : `詳しく見る（${parts.join('、') || '元のタイトル'}）`}
+        </button>
+      )}
+      {open && k && k.facts.length > 0 && (
         <div className="facts">
           {k.facts.map((f, i) => (
             <span key={i}>
@@ -40,7 +58,7 @@ export function ArticleCard({ a, name }: { a: KbArticle; name?: string }) {
           ))}
         </div>
       )}
-      {k && k.challenges.length > 0 && (
+      {open && k && k.challenges.length > 0 && (
         <div className="block">
           <b className="lbl">課題・狙い</b>
           <div className="pills">
@@ -53,7 +71,7 @@ export function ArticleCard({ a, name }: { a: KbArticle; name?: string }) {
           {k.challengeNote && <p className="line">{k.challengeNote}</p>}
         </div>
       )}
-      {k && k.talk.length > 0 && (
+      {open && k && k.talk.length > 0 && (
         <div className="block talkbox">
           <b className="lbl">トーク例</b>
           <ul className="talk">
@@ -61,12 +79,6 @@ export function ArticleCard({ a, name }: { a: KbArticle; name?: string }) {
               <li key={i}>{t}</li>
             ))}
           </ul>
-        </div>
-      )}
-      {a.memo && (
-        <div className="block memo">
-          <b className="lbl">自分のメモ</b>
-          <p>{a.memo}</p>
         </div>
       )}
       <div className="cardfoot">
