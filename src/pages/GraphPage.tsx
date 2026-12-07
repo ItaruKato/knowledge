@@ -75,6 +75,25 @@ const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const REL_3D = 4.5;
 const sphereRadius3d = (val: number) => Math.cbrt(Math.max(0, val)) * REL_3D;
 
+/**
+ * 3D で図を画面いっぱいに映す（v0.19.2）。ライブラリの zoomToFit は四角い箱で測るので遠くなりすぎ、図が小さく見えていた。
+ * 丸の重心から 9 割の丸が入る半径の球が、画面の縦・横の狭いほうにちょうど入る距離まで、今の向きのままカメラを寄せる（回しても収まる）
+ */
+function fit3d(gr: Record<string, (...a: unknown[]) => unknown>, el: HTMLElement, ms = 700) {
+  const nodes = (gr.graphData() as { nodes: { x?: number; y?: number; z?: number }[] }).nodes.filter((p) => Number.isFinite(p.x));
+  if (!nodes.length) return;
+  const sum = (k: 'x' | 'y' | 'z') => nodes.reduce((s, p) => s + (p[k] ?? 0), 0) / nodes.length;
+  const c = { x: sum('x'), y: sum('y'), z: sum('z') };
+  const ds = nodes.map((p) => Math.hypot((p.x ?? 0) - c.x, (p.y ?? 0) - c.y, (p.z ?? 0) - c.z)).sort((a, b) => a - b);
+  const r = Math.max(30, ds[Math.floor(ds.length * 0.9)] ?? ds[ds.length - 1]);
+  const fov = (((gr.camera() as { fov?: number }).fov ?? 50) * Math.PI) / 360;
+  const half = Math.min(fov, Math.atan((Math.tan(fov) * el.clientWidth) / Math.max(1, el.clientHeight)));
+  const dist = (r / Math.tan(half)) * 1.12;
+  const p = gr.cameraPosition() as { x: number; y: number; z: number };
+  const k = Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) || 1;
+  gr.cameraPosition({ x: c.x + ((p.x - c.x) / k) * dist, y: c.y + ((p.y - c.y) / k) * dist, z: c.z + ((p.z - c.z) / k) * dist }, c, ms);
+}
+
 const endId = (v: unknown) => (typeof v === 'string' ? v : (v as { id: string }).id);
 const KIND_LABEL = { company: '会社', business: 'ビジネス', theme: 'テーマ', industry: '業界' } as const;
 
@@ -262,11 +281,16 @@ export default function GraphPage({ data, q }: { data: KbData; q: string }) {
         });
       }
     }
-    fx.cooldownTicks(160);
+    // 配置の計算の多くを描く前に済ませ（warmupTicks）、すぐに落ち着いて画面に収まるようにする
+    fx.warmupTicks(120);
+    fx.cooldownTicks(80);
+    // 遅い端末でも待たせない（2.5 秒で止めて画面に収める）
+    fx.cooldownTime(2500);
     fx.onEngineStop(() => {
       if (!needFit.current) return;
       needFit.current = false;
-      fx.zoomToFit(700, 50);
+      if (mode === '3d') fit3d(fx, el);
+      else fx.zoomToFit(700, 50);
     });
     graphRef.current = gr;
     const resize = () => gr.width(el.clientWidth).height(el.clientHeight);
@@ -310,7 +334,7 @@ export default function GraphPage({ data, q }: { data: KbData; q: string }) {
       // 正面から見る向きに戻してから、全体を収める
       const cam = gr.cameraPosition() as { x: number; y: number; z: number };
       gr.cameraPosition({ x: 0, y: 0, z: Math.max(200, Math.hypot(cam.x, cam.y, cam.z)) }, { x: 0, y: 0, z: 0 }, 500);
-      setTimeout(() => gr.zoomToFit(600, 50), 520);
+      setTimeout(() => boxRef.current && fit3d(gr, boxRef.current, 600), 520);
     } else {
       gr.zoomToFit(600, 50);
     }

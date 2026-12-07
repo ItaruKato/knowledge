@@ -88,6 +88,7 @@
   - 会社のまとめ v2（COMPANY_V=2）：ビジネス（businesses）と資本関係（capital：相手・関係・日付・根拠の記事ID）を足した。COMPANY_V を上げると、kbIngest が古いまとめの会社を1回に5社ずつまとめ直す依頼を足す（upgradeAskedV で二重に頼まない）
   - 会社のまとめ v3（COMPANY_V=3、v0.19）：投資を事業にしている会社か（investor：VC・CVC・ファンド運営など。出資を受けただけ・1回出資しただけは false）と理由（investorNote）を足した。会社タブは 非上場・上場・投資家 に分ける。上場かどうかは台帳の companies.profile.listed（「未上場」か市場の名前）、欄がなければ AI の規模・段階が「上場企業」なら上場、それもなければ非上場。投資家は上場・非上場のどちらかにも出る。見出しの「Knowledge Base」を押すと最初のページ（読んだ記事）へ戻る
   - つながりの図（v0.19.1）：つながっていない小さなかたまりが遠くへ散り、2D も 3D も点と文字だけに見えていた。押し合う力を近くだけに（distanceMax 3D 140・2D 160）して図をまとめ、丸を大きく。3D は最初ゆっくり回し（触ると止まる）立体と分かるように。いつも名前を出すのは読んだ会社だけ（資本関係の相手は近づいたときだけ）
+  - 3D を大きく（v0.19.2）：ライブラリの zoomToFit は四角い箱で測るため遠くなりすぎていた。丸の重心から9割の丸が入る球が画面に収まる距離までカメラを寄せる（fit3d。回しても収まる）。配置の計算は描く前に120回済ませ（warmupTicks）、落ち着くのは最長2.5秒まで待つ（cooldownTime）
   - 会社のまとめの材料：台帳（companies・companyArticles のタイトルと日付、300件まで）、読んだ記事の整理とメモ、Long List（longlist/{会社ID} があれば）。出来事（調達・M&A など）は根拠の記事IDつき。一覧にないIDは捨てる
 - バージョン：画面の上と下に `v{package.json の version} · 最終更新 {ビルドした日時}`（GitHub Actions のビルドではコミット番号も）。機能を足したら package.json の version を上げる（0.x の2つ目の数字）。各カードには AI の整理の版（`ANALYSIS_V`）と整理した日時
 - 権限（本人が 2026-11-12 に Cloud Shell で付けた。Firestore のトリガー kbJobRun に必要）：Pub/Sub のサービスエージェントに `roles/iam.serviceAccountTokenCreator`、既定のコンピュートアカウントに `roles/run.invoker`・`roles/eventarc.eventReceiver`。どれも Google の内部アカウントで、外から呼べるようにはしていない
